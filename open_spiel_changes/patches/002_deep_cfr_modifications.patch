@@ -1,0 +1,922 @@
+diff --git a/open_spiel/python/pytorch/deep_cfr.py b/open_spiel/python/pytorch/deep_cfr.py
+index 1a14a7f6..ace1429a 100644
+--- a/open_spiel/python/pytorch/deep_cfr.py
++++ b/open_spiel/python/pytorch/deep_cfr.py
+@@ -1,31 +1,16 @@
+ # Copyright 2019 DeepMind Technologies Limited
+ #
+ # Licensed under the Apache License, Version 2.0 (the "License");
+-# you may not use this file except in compliance with the License.
+-# You may obtain a copy of the License at
+ #
+-#      http://www.apache.org/licenses/LICENSE-2.0
+-#
+-# Unless required by applicable law or agreed to in writing, software
+-# distributed under the License is distributed on an "AS IS" BASIS,
+-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-# See the License for the specific language governing permissions and
+-# limitations under the License.
+-
+-"""Implements Deep CFR Algorithm.
+-
+-See https://arxiv.org/abs/1811.00164.
++# Modified for practical multi-process traversal collection and safer buffer use.
+ 
+-The algorithm defines an `advantage` and `strategy` networks that compute
+-advantages used to do regret matching across information sets and to approximate
+-the strategy profiles of the game.  To train these networks a fixed ring buffer
+-(other data structures may be used) memory is used to accumulate samples to
+-train the networks.
+-"""
++"""Implements Deep CFR Algorithm with optional parallel traversal collection."""
+ 
+ # pylint: disable=g-explicit-length-test
+ 
+ import collections
++import multiprocessing as mp
++import os
+ from typing import Iterable, NamedTuple
+ 
+ import numpy as np
+@@ -49,22 +34,20 @@ def set_seed(seed):
+ 
+ class AdvantageMemory(NamedTuple):
+   """Advantage network memory buffer."""
+-
+   info_state: np.ndarray
+   iteration: np.ndarray
+   advantage: np.ndarray
+ 
+ 
+ class StrategyMemory(NamedTuple):
+-  """Stratefy network memory buffer."""
+-
++  """Strategy network memory buffer."""
+   info_state: np.ndarray
+   iteration: np.ndarray
+   strategy_action_probs: np.ndarray
+ 
+ 
+ class MLP(nn.Module):
+-  """A simple network built from nn.linear layers."""
++  """A simple network built from nn.Linear layers."""
+ 
+   def __init__(
+       self,
+@@ -74,17 +57,6 @@ class MLP(nn.Module):
+       final_activation: nn.Module = None,
+       seed: int = 42,
+   ) -> None:
+-    """Create the MLP.
+-
+-    Args:
+-      input_size: (int) number of inputs
+-      hidden_sizes: (list) sizes (number of units) of each hidden layer
+-      output_size: (int) number of outputs
+-      final_activation: (nn.Module) an activation for the final later, defaults
+-        to None
+-      seed: (int) a random seed
+-    """
+-
+     super().__init__()
+     set_seed(seed)
+ 
+@@ -93,11 +65,10 @@ class MLP(nn.Module):
+     def _create_linear_block(in_features, out_features):
+       return nn.Sequential(nn.Linear(in_features, out_features), nn.ReLU())
+ 
+-    # Input and Hidden layers
+     for size in hidden_sizes:
+       layers_.append(_create_linear_block(input_size, size))
+       input_size = size
+-    # Output layer
++
+     layers_.append(nn.LayerNorm(input_size))
+     layers_.append(nn.Linear(input_size, output_size))
+     if final_activation:
+@@ -108,7 +79,6 @@ class MLP(nn.Module):
+     return self.model(x)
+ 
+   def reset(self):
+-
+     @torch.no_grad()
+     def weight_reset(m: nn.Module):
+       reset_parameters = getattr(m, "reset_parameters", None)
+@@ -119,10 +89,7 @@ class MLP(nn.Module):
+ 
+ 
+ class ReservoirBuffer:
+-  """Allows uniform sampling over a stream of data.
+-
+-  See https://en.wikipedia.org/wiki/Reservoir_sampling for more details.
+-  """
++  """Allows uniform sampling over a stream of data."""
+ 
+   def __init__(
+       self, capacity: np.ndarray, experience: AdvantageMemory | StrategyMemory
+@@ -141,7 +108,6 @@ class ReservoirBuffer:
+   def init(
+       cls, capacity: int, experience: AdvantageMemory | StrategyMemory
+   ) -> "ReservoirBuffer":
+-    # Initialize buffer by replicating the structure of the experience
+     experience_ = np_tree.map_structure(
+         lambda x: np.empty((capacity, *x.shape), dtype=x.dtype), experience
+     )
+@@ -151,27 +117,14 @@ class ReservoirBuffer:
+       self,
+       experience: AdvantageMemory | StrategyMemory,
+   ) -> None:
+-    """Potentially adds `experience` to the reservoir buffer.
+-
+-    Args:
+-      experience: data to be added to the reservoir buffer.
+-
+-    Returns:
+-      None as the method updated the buffer in-place
+-    """
+-    # Determine the insertion index
+-    # Note: count + 1 because the current item is the (count+1)-th item
+     idx = np.random.randint(0, self.add_calls + 1)
+ 
+-    # 2. Logic:
+-    # If buffer is not full, we always add at 'count'.
+-    # If buffer is full, we replace at 'idx' ONLY IF idx < capacity.
+     is_full = self.add_calls >= self.capacity
+     write_idx = np.where(is_full, idx, self.add_calls)
+     should_update = write_idx < self.capacity
+ 
+-    def _inplace(arr, idx, val):
+-      arr[idx] = val
++    def _inplace(arr, idx_, val):
++      arr[idx_] = val
+ 
+     if should_update:
+       np_tree.map_structure(
+@@ -182,16 +135,6 @@ class ReservoirBuffer:
+     self.add_calls += 1
+ 
+   def sample(self, num_samples: int) -> AdvantageMemory | StrategyMemory:
+-    """Returns `num_samples` uniformly sampled from the buffer.
+-
+-    Args:
+-      num_samples: `int`, number of samples to draw.
+-
+-    Returns:
+-      An iterable over `num_samples` random elements of the buffer.
+-    Raises:
+-      ValueError: If there are less than `num_samples` elements in the buffer
+-    """
+     max_size = len(self)
+     if max_size < num_samples:
+       raise ValueError(
+@@ -199,33 +142,138 @@ class ReservoirBuffer:
+       )
+ 
+     indices = np.random.choice(max_size, size=(num_samples,), replace=False)
+-
+     return np_tree.map_structure(lambda data: data[indices], self.experience)
+ 
+   def shuffle(self) -> None:
+-    """Shuffling the reservoir buffer along the batch axis."""
+-    np_tree.map_structure(
+-        lambda x: np.random.shuffle(x[: len(self)]), self.experience
++    size = len(self)
++    if size <= 1:
++      return
++    permutation = np.random.permutation(size)
++    self.experience = np_tree.map_structure(
++        lambda x: np.concatenate([x[:size][permutation], x[size:]], axis=0),
++        self.experience,
+     )
+ 
+   def clear(self) -> None:
+-    """Clears the reservoir buffer."""
+     self.add_calls = np.array(0)
+ 
+ 
+-class DeepCFRSolver(policy.Policy):
+-  """Implements a solver for the Deep CFR Algorithm with PyTorch.
++def _slice_buffer_experience(buffer):
++  """Return only the initialized prefix of a reservoir buffer."""
++  size = len(buffer)
++  if size == 0:
++    return None
++  return np_tree.map_structure(lambda x: x[:size], buffer.experience)
++
++
++def _load_game_from_spec(game_name, game_params):
++  if game_params:
++    return pyspiel.load_game(game_name, game_params)
++  return pyspiel.load_game(game_name)
++
+ 
+-  See https://arxiv.org/abs/1811.00164.
++def _buffer_to_sample_list(buffer):
++  if buffer is None or len(buffer) == 0:
++    return []
++  return [buffer[i] for i in range(len(buffer))]
++
++
++def _cpu_state_dict(model):
++  return {k: v.detach().cpu() for k, v in model.state_dict().items()}
++
++
++def _load_state_dict_cpu(model, state_dict):
++  model.load_state_dict(state_dict)
++  model.eval()
++
++
++def _safe_policy_probs(probs, legal_actions, num_actions):
++  """Project any raw probs into a valid legal-action distribution."""
++  probs = np.array(probs, dtype=np.float64)
++
++  if probs.shape[0] != num_actions:
++    out = np.zeros(num_actions, dtype=np.float64)
++    k = min(num_actions, probs.shape[0])
++    out[:k] = probs[:k]
++    probs = out
++
++  probs = np.where(np.isfinite(probs), probs, 0.0)
++  probs = np.maximum(probs, 0.0)
++
++  legal_probs = np.zeros(num_actions, dtype=np.float64)
++  for a in legal_actions:
++    legal_probs[a] = probs[a]
++
++  s = legal_probs.sum()
++  if s <= 0:
++    for a in legal_actions:
++      legal_probs[a] = 1.0 / len(legal_actions)
++  else:
++    legal_probs /= s
++
++  return legal_probs
++
++
++def _worker_collect_traversals(args):
++  """Worker process: collects traversal samples only, no training."""
++  (
++      game_name,
++      game_params,
++      player,
++      traversal_count,
++      solver_kwargs,
++      iteration,
++      policy_state_dict,
++      advantage_state_dicts,
++      seed,
++  ) = args
++
++  # Worker must stay CPU-only.
++  os.environ["CUDA_VISIBLE_DEVICES"] = ""
++  np.random.seed(seed)
++  torch.manual_seed(seed)
++
++  game = _load_game_from_spec(game_name, game_params)
++
++  worker_solver = DeepCFRSolver(
++      game=game,
++      policy_network_layers=solver_kwargs["policy_network_layers"],
++      advantage_network_layers=solver_kwargs["advantage_network_layers"],
++      num_iterations=1,
++      num_traversals=1,
++      learning_rate=solver_kwargs["learning_rate"],
++      batch_size_advantage=solver_kwargs["batch_size_advantage"],
++      batch_size_strategy=solver_kwargs["batch_size_strategy"],
++      memory_capacity=solver_kwargs["memory_capacity"],
++      policy_network_train_steps=1,
++      advantage_network_train_steps=1,
++      reinitialize_advantage_networks=False,
++      device="cpu",
++      seed=seed,
++      print_nash_convs=False,
++      traversal_workers=1,
++      mp_context="spawn",
++      game_name=game_name,
++      game_params=game_params,
++  )
++  worker_solver._iteration = iteration
++
++  _load_state_dict_cpu(worker_solver._policy_network, policy_state_dict)
++  for p in range(worker_solver._num_players):
++    _load_state_dict_cpu(
++        worker_solver._advantage_networks[p], advantage_state_dicts[p]
++    )
+ 
+-  Define all networks and sampling buffers/memories.  Derive losses & learning
+-  steps. Initialize the game state and algorithmic variables.
++  for _ in range(traversal_count):
++    worker_solver._traverse_game_tree(worker_solver._root_node, player)
+ 
+-  Note: batch sizes default to `None` implying that training over the full
+-        dataset in memory is done by default.  To sample from the memories you
+-        may set these values to something less than the full capacity of the
+-        memory.
+-  """
++  adv_samples = _buffer_to_sample_list(worker_solver._advantage_memories[player])
++  strat_samples = _buffer_to_sample_list(worker_solver._strategy_memories)
++  return adv_samples, strat_samples
++
++
++class DeepCFRSolver(policy.Policy):
++  """Implements a solver for Deep CFR with PyTorch."""
+ 
+   def __init__(
+       self,
+@@ -244,39 +292,18 @@ class DeepCFRSolver(policy.Policy):
+       device: str = "cpu",
+       seed: int = 42,
+       print_nash_convs: bool = False,
++      traversal_workers: int = 1,
++      mp_context: str = "spawn",
++      game_name: str = None,
++      game_params: dict = None,
+   ) -> None:
+-    """Initialize the Deep CFR algorithm.
+-
+-    Args:
+-      game: OpenSpiel game.
+-      policy_network_layers: (list[int]) Layer sizes of strategy net MLP.
+-      advantage_network_layers: (list[int]) Layer sizes of advantage net MLP.
+-      num_iterations: (int) Number of training iterations.
+-      num_traversals: (int) Number of traversals per iteration.
+-      learning_rate: (float) Learning rate.
+-      batch_size_advantage: (int or None) Batch size to sample from advantage
+-        memories.
+-      batch_size_strategy: (int or None) Batch size to sample from strategy
+-        memories.
+-      memory_capacity: Number af samples that can be stored in memory.
+-      policy_network_train_steps: Number of policy network training steps (per
+-        iteration).
+-      advantage_network_train_steps: Number of advantage network training steps
+-        (per iteration).
+-      reinitialize_advantage_networks: Whether to re-initialize the advantage
+-        network before training on each iteration.
+-      device: (str) A pytorch device, defaults to cpu
+-      seed: (int) A random seed
+-      print_nash_convs: (bool) print explotability for each iteration, defaults
+-        to False
+-    """
+     all_players = list(range(game.num_players()))
+     super(DeepCFRSolver, self).__init__(game, all_players)
+ 
+     self._game = game
+     if game.get_type().dynamics == pyspiel.GameType.Dynamics.SIMULTANEOUS:
+-      # `_traverse_game_tree` does not take into account this option.
+-      raise ValueError("Simulatenous games are not supported.")
++      raise ValueError("Simultaneous games are not supported.")
++
+     self._batch_size_advantage = batch_size_advantage
+     self._batch_size_strategy = batch_size_strategy
+     self._policy_network_train_steps = policy_network_train_steps
+@@ -294,7 +321,16 @@ class DeepCFRSolver(policy.Policy):
+     self._print_nash_convs = print_nash_convs
+     self._device = torch.device(device)
+ 
+-    # Define advantage network, loss & memory. (One per player)
++    self._policy_network_layers = tuple(policy_network_layers)
++    self._advantage_network_layers = tuple(advantage_network_layers)
++    self._seed = seed
++
++    self._traversal_workers = max(1, int(traversal_workers))
++    self._mp_context = mp_context
++
++    self._game_name = game_name or game.get_type().short_name
++    self._game_params = dict(game_params) if game_params else {}
++
+     self._advantage_memories = [None] * self._num_players
+     self._advantage_networks = [
+         MLP(
+@@ -307,7 +343,6 @@ class DeepCFRSolver(policy.Policy):
+         for p in range(self._num_players)
+     ]
+ 
+-    # Define strategy network, loss & memory.
+     self._strategy_memories = None
+     self._policy_network = MLP(
+         self._embedding_size,
+@@ -317,9 +352,6 @@ class DeepCFRSolver(policy.Policy):
+         seed,
+     ).to(self._device)
+ 
+-    # Illegal actions are handled in the traversal code where expected payoff
+-    # and sampled regret is computed from the advantage networks.
+-
+     self._loss_policy = nn.MSELoss()
+     self._optimizer_policy = None
+     self._reinitialize_policy_network()
+@@ -345,7 +377,8 @@ class DeepCFRSolver(policy.Policy):
+   def _reinitialize_advantage_network(self, player):
+     self._advantage_networks[player].reset()
+     self._optimizer_advantages[player] = torch.optim.Adam(
+-        self._advantage_networks[player].parameters(), lr=self._learning_rate)
++        self._advantage_networks[player].parameters(), lr=self._learning_rate
++    )
+ 
+   def _reinitialize_policy_network(self):
+     self._policy_network.reset()
+@@ -353,19 +386,81 @@ class DeepCFRSolver(policy.Policy):
+         self._policy_network.parameters(), lr=self._learning_rate
+     )
+ 
+-  def solve(self) -> tuple[nn.Module, list[list[float]], float]:
+-    """Solution logic for Deep CFR.
++  def _append_to_stategy_buffer(self, data: StrategyMemory) -> None:
++    if self._strategy_memories is None:
++      self._strategy_memories = self._get_buffer_init(
++          self._memory_capacity, data
++      )
++    self._strategy_memories.append(data)
++
++  def _append_to_advantage_buffer(
++      self, player: int, data: AdvantageMemory
++  ) -> None:
++    if self._advantage_memories[player] is None:
++      self._advantage_memories[player] = self._get_buffer_init(
++          self._memory_capacity, data
++      )
++    self._advantage_memories[player].append(data)
++
++  def _append_many_advantage_samples(self, player: int, samples) -> None:
++    for sample in samples:
++      self._append_to_advantage_buffer(player, sample)
++
++  def _append_many_strategy_samples(self, samples) -> None:
++    for sample in samples:
++      self._append_to_stategy_buffer(sample)
++
++  def _parallel_collect_traversals(self, player: int) -> None:
++    if self._traversal_workers <= 1 or self._num_traversals <= 1:
++      for _ in range(self._num_traversals):
++        self._traverse_game_tree(self._root_node, player)
++      return
++
++    worker_count = min(self._traversal_workers, self._num_traversals)
++    base = self._num_traversals // worker_count
++    rem = self._num_traversals % worker_count
++    counts = [base + (1 if i < rem else 0) for i in range(worker_count)]
++
++    solver_kwargs = {
++        "policy_network_layers": self._policy_network_layers,
++        "advantage_network_layers": self._advantage_network_layers,
++        "learning_rate": self._learning_rate,
++        "batch_size_advantage": self._batch_size_advantage,
++        "batch_size_strategy": self._batch_size_strategy,
++        "memory_capacity": max(1024, self._memory_capacity // worker_count),
++    }
++
++    policy_state_dict = _cpu_state_dict(self._policy_network)
++    advantage_state_dicts = [
++        _cpu_state_dict(net) for net in self._advantage_networks
++    ]
+ 
+-    Traverses the game tree, while storing the transitions for training
+-    advantage and policy networks.
++    args = []
++    base_seed = self._seed + self._iteration * 10000 + player * 1000
++    for worker_id, count in enumerate(counts):
++      args.append((
++          self._game_name,
++          self._game_params,
++          player,
++          count,
++          solver_kwargs,
++          self._iteration,
++          policy_state_dict,
++          advantage_state_dicts,
++          base_seed + worker_id,
++      ))
++
++    ctx = mp.get_context(self._mp_context)
++    with ctx.Pool(processes=worker_count) as pool:
++      results = pool.map(_worker_collect_traversals, args)
++
++    for adv_samples, strat_samples in results:
++      self._append_many_advantage_samples(player, adv_samples)
++      self._append_many_strategy_samples(strat_samples)
+ 
+-    Returns:
+-      1. (nn.Module) Instance of the trained policy network for inference.
+-      2. (list of floats) Advantage network losses for
+-         each player during each iteration.
+-      3. (float) Policy loss.
+-    """
++  def solve(self) -> tuple[nn.Module, list[list[float]], float]:
+     advantage_losses = collections.defaultdict(list)
++
+     for _ in range(self._num_iterations):
+       if self._print_nash_convs:
+         policy_loss = self._learn_strategy_network()
+@@ -374,106 +469,76 @@ class DeepCFRSolver(policy.Policy):
+         )
+         conv = exploitability.nash_conv(self._game, average_policy)
+         print(
+-            f"NashConv @ {self._iteration} = {conv} | Policy loss ="
+-            f" {policy_loss}"
++            f"NashConv @ {self._iteration} = {conv} | "
++            f"Policy loss = {policy_loss}"
+         )
+         self._reinitialize_policy_network()
+ 
+       for p in range(self._num_players):
+-        for _ in range(self._num_traversals):
+-          self._traverse_game_tree(self._root_node, p)
++        self._parallel_collect_traversals(player=p)
++
+         if self._reinitialize_advantage_networks:
+-          # Re-initialize advantage network for player and train from scratch.
+           self._reinitialize_advantage_network(p)
+-        # Re-initialize advantage networks and train from scratch.
++
+         advantage_losses[p].append(self._learn_advantage_network(p))
++
+       self._iteration += 1
+-    # Train policy network.
++
+     policy_loss = self._learn_strategy_network()
+     return self._policy_network, advantage_losses, policy_loss
+ 
+-  def _append_to_stategy_buffer(self, data: StrategyMemory) -> None:
+-    if self._strategy_memories is None:
+-      self._strategy_memories = self._get_buffer_init(
+-          self._memory_capacity, data
+-      )
+-
+-    self._strategy_memories.append(data)
+-
+-  def _append_to_advantage_buffer(
+-      self, player: int, data: AdvantageMemory
+-  ) -> None:
+-    if self._advantage_memories[player] is None:
+-      self._advantage_memories[player] = self._get_buffer_init(
+-          self._memory_capacity, data
+-      )
+-
+-    self._advantage_memories[player].append(data)
+-
+   def _traverse_game_tree(self, state, player):
+-    """Performs a traversal of the game tree.
+-
+-    Over a traversal the advantage and strategy memories are populated with
+-    computed advantage values and matched regrets respectively.
+-
+-    Args:
+-      state: Current OpenSpiel game state.
+-      player: (int) Player index for this traversal.
+-
+-    Returns:
+-      (float) Recursively returns expected payoffs for each action.
+-    """
+     expected_payoff = collections.defaultdict(float)
++
+     if state.is_terminal():
+-      # Terminal state get returns.
+       return state.returns()[player]
++
+     elif state.is_chance_node():
+-      # If this is a chance node, sample an action
+       chance_outcome, chance_proba = zip(*state.chance_outcomes())
+       action = np.random.choice(chance_outcome, p=chance_proba)
+       return self._traverse_game_tree(state.child(action), player)
++
+     elif state.current_player() == player:
+       sampled_regret = collections.defaultdict(float)
+-      # Update the policy over the info set & actions via regret matching.
+       _, strategy = self._sample_action_from_advantage(state, player)
++
+       for action in state.legal_actions():
+         expected_payoff[action] = self._traverse_game_tree(
+-            state.child(action), player)
+-      cfv = 0
++            state.child(action), player
++        )
++
++      cfv = 0.0
+       for a_ in state.legal_actions():
+         cfv += strategy[a_] * expected_payoff[a_]
++
+       for action in state.legal_actions():
+-        sampled_regret[action] = expected_payoff[action]
+-        sampled_regret[action] -= cfv
+-      sampled_regret_arr = [0] * self._num_actions
++        sampled_regret[action] = expected_payoff[action] - cfv
++
++      sampled_regret_arr = [0.0] * self._num_actions
+       for action in sampled_regret:
+         sampled_regret_arr[action] = sampled_regret[action]
+ 
+       data = AdvantageMemory(
+           np.array(state.information_state_tensor(), dtype=np.float32),
+-          np.array(self._iteration, dtype=int).reshape(
+-              1,
+-          ),
++          np.array(self._iteration, dtype=np.int32).reshape(1,),
+           np.array(sampled_regret_arr, dtype=np.float32),
+       )
+ 
+       self._append_to_advantage_buffer(player, data)
+       return cfv
++
+     else:
+       other_player = state.current_player()
+       _, strategy = self._sample_action_from_advantage(state, other_player)
+-      # Recompute distribution for numerical errors.
+-      probs = np.array(strategy)
+-      probs /= probs.sum()
++
++      probs = _safe_policy_probs(
++          strategy, state.legal_actions(), self._num_actions
++      )
+       sampled_action = np.random.choice(range(self._num_actions), p=probs)
+ 
+       data = StrategyMemory(
+-          np.array(
+-              state.information_state_tensor(other_player), dtype=np.float32
+-          ),
+-          np.array(self._iteration, dtype=int).reshape(
+-              1,
+-          ),
++          np.array(state.information_state_tensor(), dtype=np.float32),
++          np.array(self._iteration, dtype=np.int32).reshape(1,),
+           np.array(strategy, dtype=np.float32),
+       )
+       self._append_to_stategy_buffer(data)
+@@ -482,137 +547,181 @@ class DeepCFRSolver(policy.Policy):
+ 
+   @torch.inference_mode()
+   def _sample_action_from_advantage(self, state, player):
+-    """Returns an info state policy by applying regret-matching.
+-
+-    Args:
+-      state: Current OpenSpiel game state.
+-      player: (int) Player index over which to compute regrets.
+-
+-    Returns:
+-      1. (list) Advantage values for info state actions indexed by action.
+-      2. (list) Matched regrets, prob for actions indexed by action.
+-    """
+-    info_state = state.information_state_tensor(player)
+-    legal_actions = state.legal_actions(player)
+-    with torch.no_grad():
+-      state_tensor = torch.FloatTensor(
+-          np.expand_dims(info_state, axis=0), device=self._device
+-      )
+-      raw_advantages = (
+-          self._advantage_networks[player](state_tensor)[0].cpu().numpy()
+-      )
+-    advantages = [max(0., advantage) for advantage in raw_advantages]
+-    cumulative_regret = np.sum([advantages[action] for action in legal_actions])
+-    matched_regrets = np.array([0.] * self._num_actions)
+-    if cumulative_regret > 0.:
++    del player
++    info_state = state.information_state_tensor()
++    legal_actions = state.legal_actions()
++    current_player = state.current_player()
++
++    state_tensor = torch.tensor(
++        np.expand_dims(info_state, axis=0),
++        dtype=torch.float32,
++        device=self._device,
++    )
++
++    raw_advantages = (
++        self._advantage_networks[current_player](state_tensor)[0]
++        .detach()
++        .cpu()
++        .numpy()
++    )
++
++    raw_advantages = np.where(np.isfinite(raw_advantages), raw_advantages, 0.0)
++    advantages = [max(0.0, adv) for adv in raw_advantages]
++    cumulative_regret = np.sum([advantages[a] for a in legal_actions])
++
++    matched_regrets = np.array([0.0] * self._num_actions, dtype=np.float32)
++    if cumulative_regret > 0.0:
+       for action in legal_actions:
+         matched_regrets[action] = advantages[action] / cumulative_regret
+     else:
+-      matched_regrets[max(legal_actions, key=lambda a: raw_advantages[a])] = 1
++      best_action = max(legal_actions, key=lambda a: raw_advantages[a])
++      matched_regrets[best_action] = 1.0
++
+     return advantages, matched_regrets
+ 
+   @torch.inference_mode()
+   def action_probabilities(self, state, player_id=None):
+-    """Computes action probabilities for the current player in state.
+-
+-    Args:
+-      state: (pyspiel.State) The state to compute probabilities for.
+-      player_id: unused, but needed to implement the Policy API.
+-
+-    Returns:
+-      (dict) action probabilities for a single batch.
+-    """
+     del player_id
+-    cur_player = state.current_player()
+-    legal_actions = state.legal_actions(cur_player)
+-    info_state_vector = np.array(state.information_state_tensor())
++    legal_actions = state.legal_actions()
++
++    info_state_vector = np.array(
++        state.information_state_tensor(), dtype=np.float32
++    )
+     if len(info_state_vector.shape) == 1:
+       info_state_vector = np.expand_dims(info_state_vector, axis=0)
++
+     probs = (
+         self._policy_network(
+-            torch.FloatTensor(info_state_vector, device=self._device)
++            torch.tensor(
++                info_state_vector, dtype=torch.float32, device=self._device
++            )
+         )
++        .detach()
+         .cpu()
+-        .numpy()
++        .numpy()[0]
+     )
+-    return {action: probs[0][action] for action in legal_actions}
+ 
+-  def _learn_advantage_network(self, player):
+-    """Compute the loss on sampled transitions and perform a Q-network update.
++    legal_probs = np.array([probs[a] for a in legal_actions], dtype=np.float64)
++    legal_probs = np.where(np.isfinite(legal_probs), legal_probs, 0.0)
++    s = legal_probs.sum()
++    if s <= 0:
++      legal_probs = np.ones(len(legal_actions), dtype=np.float64) / len(
++          legal_actions
++      )
++    else:
++      legal_probs /= s
+ 
+-    If there are not enough elements in the buffer, no loss is computed and
+-    `None` is returned instead.
++    return {a: legal_probs[i] for i, a in enumerate(legal_actions)}
+ 
+-    Args:
+-      player: (int) player index.
++  def _learn_advantage_network(self, player):
++    if self._advantage_memories[player] is None:
++      return None
+ 
+-    Returns:
+-      (float) The average loss over the advantage network.
+-    """
++    loss_advantages = None
+     for _ in range(self._advantage_network_train_steps):
+-
+       if self._batch_size_advantage:
+         if self._batch_size_advantage > len(self._advantage_memories[player]):
+-          ## Skip if there aren't enough samples
+           return None
+         samples = self._advantage_memories[player].sample(
+-            self._batch_size_advantage)
++            self._batch_size_advantage
++        )
+       else:
+         self._advantage_memories[player].shuffle()
+-        samples = self._advantage_memories[player].experience
++        samples = _slice_buffer_experience(self._advantage_memories[player])
++        if samples is None:
++          return None
+ 
+-      # Ensure some samples have been gathered.
+-      if len(samples.info_state == 0):
++      if len(samples.info_state) == 0:
+         return None
+ 
++      if not np.isfinite(samples.info_state).all():
++        raise ValueError("NaN/Inf in advantage samples.info_state")
++      if not np.isfinite(samples.advantage).all():
++        raise ValueError("NaN/Inf in advantage samples.advantage")
++      if not np.isfinite(samples.iteration).all():
++        raise ValueError("NaN/Inf in advantage samples.iteration")
++
+       self._optimizer_advantages[player].zero_grad()
+-      iters = torch.FloatTensor(samples.iteration, device=self._device).sqrt()
++
++      iters = torch.tensor(
++          samples.iteration, dtype=torch.float32, device=self._device
++      ).sqrt()
+       outputs = self._advantage_networks[player](
+-          torch.FloatTensor(samples.info_state, device=self._device)
++          torch.tensor(
++              samples.info_state, dtype=torch.float32, device=self._device
++          )
+       )
+-      advantages = torch.FloatTensor(samples.advantage, device=self._device)
+-      loss_advantages = self._loss_advantages(
+-          iters * outputs, iters * advantages
++      advantages = torch.tensor(
++          samples.advantage, dtype=torch.float32, device=self._device
+       )
++
++      loss_advantages = self._loss_advantages(iters * outputs, iters * advantages)
++
++      if not torch.isfinite(loss_advantages):
++        raise ValueError(
++            f"Non-finite advantage loss for player {player}: "
++            f"{loss_advantages.detach().cpu().item()}"
++        )
++
+       loss_advantages.backward()
++      torch.nn.utils.clip_grad_norm_(
++          self._advantage_networks[player].parameters(), max_norm=5.0
++      )
+       self._optimizer_advantages[player].step()
+ 
+-    return loss_advantages.detach().cpu().item()
++    return None if loss_advantages is None else loss_advantages.detach().cpu().item()
+ 
+   def _learn_strategy_network(self):
+-    """Compute the loss over the strategy network.
+-
+-    Returns:
+-      (float) The average loss obtained on this batch of transitions or `None`.
+-    """
+     if self._strategy_memories is None:
+       return None
+ 
++    loss_strategy = None
+     for _ in range(self._policy_network_train_steps):
+       if self._batch_size_strategy:
+         if self._batch_size_strategy > len(self._strategy_memories):
+-          ## Skip if there aren't enough samples
+           return None
+         samples = self._strategy_memories.sample(self._batch_size_strategy)
+       else:
+         self._strategy_memories.shuffle()
+-        samples = self._strategy_memories.experience
+-
+-      # Ensure some samples have been gathered.
++        samples = _slice_buffer_experience(self._strategy_memories)
++        if samples is None:
++          return None
+ 
+       if len(samples.info_state) == 0:
+         return None
+ 
++      if not np.isfinite(samples.info_state).all():
++        raise ValueError("NaN/Inf in strategy samples.info_state")
++      if not np.isfinite(samples.strategy_action_probs).all():
++        raise ValueError("NaN/Inf in strategy samples.strategy_action_probs")
++      if not np.isfinite(samples.iteration).all():
++        raise ValueError("NaN/Inf in strategy samples.iteration")
++
+       self._optimizer_policy.zero_grad()
+-      iters = torch.FloatTensor(samples.iteration, device=self._device).sqrt()
++
++      iters = torch.tensor(
++          samples.iteration, dtype=torch.float32, device=self._device
++      ).sqrt()
+       outputs = self._policy_network(
+-          torch.FloatTensor(samples.info_state, device=self._device)
++          torch.tensor(
++              samples.info_state, dtype=torch.float32, device=self._device
++          )
+       )
+-      ac_probs = torch.FloatTensor(
+-          samples.strategy_action_probs, device=self._device
++      ac_probs = torch.tensor(
++          samples.strategy_action_probs, dtype=torch.float32, device=self._device
+       ).squeeze()
++
+       loss_strategy = self._loss_policy(iters * outputs, iters * ac_probs)
++
++      if not torch.isfinite(loss_strategy):
++        raise ValueError(
++            f"Non-finite policy loss: {loss_strategy.detach().cpu().item()}"
++        )
++
+       loss_strategy.backward()
++      torch.nn.utils.clip_grad_norm_(
++          self._policy_network.parameters(), max_norm=5.0
++      )
+       self._optimizer_policy.step()
+ 
+-    return loss_strategy.detach().cpu().item()
++    return None if loss_strategy is None else loss_strategy.detach().cpu().item()
+\ No newline at end of file
+diff --git a/open_spiel/python/pytorch/deep_cfr_pytorch_test.py b/open_spiel/python/pytorch/deep_cfr_pytorch_test.py
+index 98e9467e..a5798dac 100644
+--- a/open_spiel/python/pytorch/deep_cfr_pytorch_test.py
++++ b/open_spiel/python/pytorch/deep_cfr_pytorch_test.py
+@@ -27,7 +27,7 @@ SEED = 24984617
+ 
+ class DeepCFRPyTorchTest(parameterized.TestCase):
+ 
+-  @parameterized.parameters('leduc_poker', 'kuhn_poker', 'liars_dice')
++  @parameterized.parameters('leduc_poker', 'kuhn_poker', 'liars_dice', 'five_card_stud')
+   def test_deep_cfr_runs(self, game_name):
+     game = pyspiel.load_game(game_name)
+     deep_cfr_solver = deep_cfr.DeepCFRSolver(
+@@ -39,7 +39,7 @@ class DeepCFRPyTorchTest(parameterized.TestCase):
+         learning_rate=1e-3,
+         batch_size_advantage=None,
+         batch_size_strategy=None,
+-        memory_capacity=1e7,
++        memory_capacity=1e5,
+         seed=SEED,
+     )
+     deep_cfr_solver.solve()

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "model_file": "final_policy.pt",
+  "sha256": "7fdbd0750d2db6d7331be49d85a365201086c209da4830b1771476b048953511",
+  "game_name": "five_card_stud(players=2,ante=1,first_bet=2,second_bet=4,starting_stack=100,max_raises=3)",
+  "policy_type": "DeepCFR stochastic average strategy",
+  "policy_network_layers": [
+    64,
+    64,
+    64
+  ],
+  "information_state_size": 291,
+  "num_actions": 3,
+  "action_ids": {
+    "0": "Fold",
+    "1": "Call/Check",
+    "2": "Raise"
+  },
+  "completed_cfr_iterations": 8520,
+  "active_training_hours": 71.99689327774847,
+  "strategy_reservoir_size": 1000000,
+  "training_device": "NVIDIA GeForce RTX 5070 Ti",
+  "node_counts": {
+    "total_nodes_visited": 3799728027,
+    "total_terminal_nodes": 1080022695,
+    "total_chance_nodes": 955306476,
+    "total_player_nodes": 1764398856
+  },
+  "lbr_note": "Local Best Response values are lower-bound exploitability diagnostics, not exact exploitability. Final evaluation uses start_round=0, 4096 Monte Carlo samples in R1, and exact enumeration in R2-R4 (cap=100000).",
+  "usage": "Load the policy network, mask illegal actions, renormalize, and sample stochastically."
+}

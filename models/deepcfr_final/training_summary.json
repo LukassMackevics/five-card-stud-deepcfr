@@ -1,0 +1,77 @@
+{
+  "stop_reason": "training_budget_completed",
+  "target_active_training_hours": 72.0,
+  "active_training_hours": 71.99689327774847,
+  "completed_cfr_iterations": 8520,
+  "device": "cuda",
+  "gpu_name": "NVIDIA GeForce RTX 5070 Ti",
+  "peak_process_rss_mb_this_session": 5584.140625,
+  "gpu_peak_allocated_mb_this_session": 65.27734375,
+  "gpu_peak_reserved_mb_this_session": 90.0,
+  "algorithm_parameters": {
+    "num_traversals": 1500,
+    "advantage_layers": [
+      64,
+      64,
+      64
+    ],
+    "advantage_train_steps": 750,
+    "advantage_learning_rate": 0.001,
+    "batch_size_advantage": 2048,
+    "advantage_gradient_clip": 5.0,
+    "policy_layers": [
+      64,
+      64,
+      64
+    ],
+    "policy_train_steps": 5000,
+    "policy_learning_rate": 0.001,
+    "batch_size_strategy": 2048,
+    "policy_gradient_clip": 5.0,
+    "memory_capacity": 1000000,
+    "reinitialize_advantage_networks": true,
+    "traversal_workers": 8
+  },
+  "buffers": {
+    "advantage_p0": 1000000,
+    "advantage_p1": 1000000,
+    "strategy": 1000000
+  },
+  "node_counter_scope": "DeepCFR external-sampling traversal recursion only; excludes LBR and SGD minibatch operations.",
+  "node_counts": {
+    "total_nodes_visited": 3799728027,
+    "total_terminal_nodes": 1080022695,
+    "total_chance_nodes": 955306476,
+    "total_player_nodes": 1764398856
+  },
+  "node_counter_consistent": true,
+  "final_policy_loss": 274.72491455078125,
+  "final_lbr": [
+    {
+      "kind": "final",
+      "label": "final_start_round_0",
+      "scheduled_training_hour": 72.0,
+      "active_training_hours": 71.99689327774847,
+      "wallclock_hours": null,
+      "iteration": 8520,
+      "policy_loss": 274.72491455078125,
+      "strategy_buffer": 1000000,
+      "hands_per_seat": 1000,
+      "rollouts": 4096,
+      "exact_cap": 100000,
+      "start_round": 0,
+      "workers": 16,
+      "seed": 424242,
+      "improvement_p0": 2.229,
+      "improvement_p0_ci_low": 0.9232186365154298,
+      "improvement_p0_ci_high": 3.53478136348457,
+      "improvement_p1": 3.283,
+      "improvement_p1_ci_low": 1.9913448283771789,
+      "improvement_p1_ci_high": 4.574655171622821,
+      "lbr_nashconv_lb": 5.5120000000000005,
+      "lbr_exploitability_lb": 2.7560000000000002,
+      "lbr_exploitability_ci_low": 2.1389875000000003,
+      "lbr_exploitability_ci_high": 3.3395
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "agent": "hybrid",
+  "model_path": "/home/lukass/five-card-stud-deepcfr/models/deepcfr_final/final_policy.pt",
+  "game": "five_card_stud(players=2,ante=1,first_bet=2,second_bet=4,starting_stack=100,max_raises=3)",
+  "human_player": 0,
+  "ai_player": 1,
+  "seed": 20261221,
+  "target_hands": 100,
+  "note": "Only completed hands are logged; AI probabilities are hidden during play."
+}

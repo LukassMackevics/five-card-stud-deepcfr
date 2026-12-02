@@ -1,0 +1,47 @@
+{
+  "sha256": "8168d43b7e0111702d6fa69584d9d16ae430dff7000b6b02e2d6f3ee927273d5",
+  "spec": {
+    "evaluation_version": "3.0-clean",
+    "stage": "held_out_final_comparison",
+    "game": "five_card_stud(players=2,ante=1,first_bet=2,second_bet=4,starting_stack=100,max_raises=3)",
+    "candidates": [
+      "DeepCFR",
+      "HybridDeepCFR"
+    ],
+    "opponents": [
+      "random",
+      "simple-rule",
+      "rock",
+      "tag",
+      "lag",
+      "calling-station",
+      "maniac"
+    ],
+    "runs": 5,
+    "paired_deals_per_run": 1000,
+    "seed": 20261217,
+    "model_sha256": "7fdbd0750d2db6d7331be49d85a365201086c209da4830b1771476b048953511",
+    "device": "cpu",
+    "hybrid": {
+      "range_strength": 0.0,
+      "range_temperature": 0.75,
+      "action_floor": 0.02,
+      "online_temperature": 0.5,
+      "lambda3": 0.7,
+      "lambda4": 0.9,
+      "mc_budget": 2048,
+      "workers": 16
+    },
+    "opponent_equity_samples": 4096,
+    "decision_log": true,
+    "source_hashes": {
+      "agents/common.py": "c0b7d4d62d7cb986139a62824611c0a0a978784abb9542a51a7fd4a7a7c38e30",
+      "agents/deepcfr.py": "8bc0f64019d349933c0bd23983383b57444d1ec13ba371ee099daa837877dd0e",
+      "agents/hybrid.py": "f91aa3f63f9e60e3cf82f75833551756bb2a1ac9710008937e0a8bec0356bc14",
+      "agents/online_refinement.py": "2aa16c4efa1dc5f5755414dd2aa93e96cce6175df4a81a89caac463a84ffe974",
+      "agents/opponents.py": "5d74c7e91ba4dbf38005b82ea741fef72367c89b65557a60c32011af6b9d8af1",
+      "evaluation/match_runner.py": "713cecd42d4ac17f60c92a885a3af4269e3851f234e70cfbb89a83f66f041526",
+      "evaluation/run_final_comparison.py": "5d1d1531a6f81053f5e90bf972a0310f0771411e329bf4a70a3ff6f8212e01a7"
+    }
+  }
+}

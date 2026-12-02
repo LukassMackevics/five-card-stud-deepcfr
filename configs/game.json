@@ -1,0 +1,10 @@
+{
+  "game_spec": "five_card_stud(players=2,ante=1,first_bet=2,second_bet=4,starting_stack=100,max_raises=3)",
+  "deck": "24 cards: ranks 9,T,J,Q,K,A in clubs, diamonds, hearts, spades",
+  "actions": {
+    "0": "Fold",
+    "1": "Check/Call",
+    "2": "Raise"
+  },
+  "betting_rounds": 4
+}

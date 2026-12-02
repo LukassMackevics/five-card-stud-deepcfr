@@ -1,0 +1,11 @@
+# Project-level Python dependencies.
+# The modified OpenSpiel/pyspiel source is included in ./open_spiel and is built
+# by scripts/setup.sh rather than installed as a separate PyPI dependency.
+numpy
+pandas
+matplotlib
+psutil
+torch
+pygame
+dm-tree==0.1.9
+pokerkit==0.7.3

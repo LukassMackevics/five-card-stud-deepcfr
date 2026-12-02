@@ -1,0 +1,10 @@
+{
+  "mc_budget": 2048,
+  "lambda3": 0.70,
+  "lambda4": 0.90,
+  "online_temperature": 0.50,
+  "range_strength": 0.0,
+  "range_temperature": 0.75,
+  "action_floor": 0.02,
+  "workers": 16
+}

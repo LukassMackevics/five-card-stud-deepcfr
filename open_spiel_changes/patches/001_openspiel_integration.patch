@@ -1,0 +1,77 @@
+diff --git a/open_spiel/games/CMakeLists.txt b/open_spiel/games/CMakeLists.txt
+index 8ecc6e25..caa695dc 100644
+--- a/open_spiel/games/CMakeLists.txt
++++ b/open_spiel/games/CMakeLists.txt
+@@ -86,6 +86,10 @@ set(GAME_SOURCES
+   einstein_wurfelt_nicht/einstein_wurfelt_nicht.h
+   euchre/euchre.cc
+   euchre/euchre.h
++  five_card_stud/five_card_stud.cc
++  five_card_stud/five_card_stud.h
++  five_card_stud/five_card_stud_lbr.cc
++  five_card_stud/five_card_stud_lbr.h
+   first_sealed_auction/first_sealed_auction.cc
+   first_sealed_auction/first_sealed_auction.h
+   gin_rummy/gin_rummy.cc
+@@ -547,6 +551,16 @@ add_executable(leduc_poker_test leduc_poker/leduc_poker_test.cc ${OPEN_SPIEL_OBJ
+                $<TARGET_OBJECTS:algorithms>)
+ add_test(leduc_poker_test leduc_poker_test)
+ 
++add_executable(five_card_stud_test five_card_stud/five_card_stud_test.cc ${OPEN_SPIEL_OBJECTS}
++               $<TARGET_OBJECTS:tests>
++               $<TARGET_OBJECTS:algorithms>)
++add_test(five_card_stud_test five_card_stud_test)
++
++add_executable(five_card_stud_lbr_test five_card_stud/five_card_stud_lbr_test.cc ${OPEN_SPIEL_OBJECTS}
++               $<TARGET_OBJECTS:tests>
++               $<TARGET_OBJECTS:algorithms>)
++add_test(five_card_stud_lbr_test five_card_stud_lbr_test)
++
+ add_executable(lewis_signaling_test lewis_signaling/lewis_signaling_test.cc ${OPEN_SPIEL_OBJECTS}
+                $<TARGET_OBJECTS:tests>)
+ add_test(lewis_signaling_test lewis_signaling_test)
+diff --git a/open_spiel/python/CMakeLists.txt b/open_spiel/python/CMakeLists.txt
+index e8c800cd..e62d2106 100644
+--- a/open_spiel/python/CMakeLists.txt
++++ b/open_spiel/python/CMakeLists.txt
+@@ -75,6 +75,8 @@ set(PYTHON_BINDINGS ${PYTHON_BINDINGS}
+   pybind11/games_kuhn_poker.h
+   pybind11/games_leduc_poker.cc
+   pybind11/games_leduc_poker.h
++  pybind11/games_five_card_stud_lbr.cc
++  pybind11/games_five_card_stud_lbr.h
+   pybind11/games_negotiation.cc
+   pybind11/games_negotiation.h
+   pybind11/games_pokerkit_wrapper.cc
+diff --git a/open_spiel/python/pybind11/pyspiel.cc b/open_spiel/python/pybind11/pyspiel.cc
+index 5d1a2095..84b3d1e7 100644
+--- a/open_spiel/python/pybind11/pyspiel.cc
++++ b/open_spiel/python/pybind11/pyspiel.cc
+@@ -60,6 +60,7 @@
+ #include "open_spiel/python/pybind11/games_hearts.h"
+ #include "open_spiel/python/pybind11/games_kuhn_poker.h"
+ #include "open_spiel/python/pybind11/games_leduc_poker.h"
++#include "open_spiel/python/pybind11/games_five_card_stud_lbr.h"
+ #include "open_spiel/python/pybind11/games_negotiation.h"
+ #include "open_spiel/python/pybind11/games_pokerkit_wrapper.h"
+ #include "open_spiel/python/pybind11/games_repeated_pokerkit.h"
+@@ -836,6 +837,7 @@ PYBIND11_MODULE(pyspiel, m) {
+   init_pyspiel_games_hearts(m);
+   init_pyspiel_games_kuhn_poker(m);
+   init_pyspiel_games_leduc_poker(m);
++  init_pyspiel_games_five_card_stud_lbr(m);
+   init_pyspiel_games_negotiation(m);
+   init_pyspiel_games_spades(m);
+   init_pyspiel_games_tarok(m);
+diff --git a/open_spiel/python/tests/pyspiel_test.py b/open_spiel/python/tests/pyspiel_test.py
+index ef1226fe..f92ad9cd 100644
+--- a/open_spiel/python/tests/pyspiel_test.py
++++ b/open_spiel/python/tests/pyspiel_test.py
+@@ -71,6 +71,7 @@ EXPECTED_MANDATORY_GAMES = frozenset([
+     "efg_game",
+     "einstein_wurfelt_nicht",
+     "euchre",
++    "five_card_stud",
+     "first_sealed_auction",
+     "gin_rummy",
+     "go",

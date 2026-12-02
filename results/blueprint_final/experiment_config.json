@@ -1,0 +1,26 @@
+{
+  "evaluation_version": "3.0-clean",
+  "stage": "blueprint_characterization",
+  "game": "five_card_stud(players=2,ante=1,first_bet=2,second_bet=4,starting_stack=100,max_raises=3)",
+  "candidate": "DeepCFR",
+  "opponents": [
+    "random",
+    "simple-rule",
+    "rock",
+    "tag",
+    "lag",
+    "calling-station",
+    "maniac"
+  ],
+  "runs": 5,
+  "paired_deals_per_run": 1000,
+  "hands_per_opponent": 10000,
+  "seed": 20261217,
+  "model": "models/deepcfr_final/final_policy.pt",
+  "model_sha256": "7fdbd0750d2db6d7331be49d85a365201086c209da4830b1771476b048953511",
+  "opponent_equity_samples": 4096,
+  "pair_workers": 16,
+  "paired_seat_swap": true,
+  "common_deal_across_opponents": true,
+  "decision_log": true
+}

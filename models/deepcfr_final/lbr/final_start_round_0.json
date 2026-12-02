@@ -1,0 +1,116 @@
+{
+  "config": {
+    "game": "five_card_stud(players=2,ante=1,first_bet=2,second_bet=4,starting_stack=100,max_raises=3)",
+    "policy_mode": "deepcfr",
+    "checkpoint": "/home/lukass/open_spiel/runs/deepcfr_3d_12hstyle_2026-09-29_15-43-50/exports/final_policy.pt",
+    "hands_per_seat": 1000,
+    "workers": 16,
+    "device": "cpu",
+    "seed": 424242,
+    "rollout_samples": 4096,
+    "exact_enumeration_cap": 100000,
+    "start_round": 0,
+    "range_epsilon": 1e-12
+  },
+  "lbr_as_p0": {
+    "n": 1000,
+    "mean": 2.196,
+    "std": 16.209143108761808,
+    "ci95_low": 1.1913469015911302,
+    "ci95_high": 3.2006530984088704,
+    "win_rate": 0.483,
+    "loss_rate": 0.517,
+    "draw_rate": 0.0
+  },
+  "lbr_as_p1": {
+    "n": 1000,
+    "mean": 3.316,
+    "std": 15.987236651020579,
+    "ci95_low": 2.3251008063367884,
+    "ci95_high": 4.306899193663211,
+    "win_rate": 0.526,
+    "loss_rate": 0.47,
+    "draw_rate": 0.004
+  },
+  "selfplay_p0": {
+    "n": 1000,
+    "mean": -0.033,
+    "std": 14.993088531176747,
+    "ci95_low": -0.9622812548137126,
+    "ci95_high": 0.8962812548137126,
+    "win_rate": 0.493,
+    "loss_rate": 0.5,
+    "draw_rate": 0.007
+  },
+  "selfplay_p1": {
+    "n": 1000,
+    "mean": 0.033,
+    "std": 14.993088531176747,
+    "ci95_low": -0.8962812548137126,
+    "ci95_high": 0.9622812548137126,
+    "win_rate": 0.5,
+    "loss_rate": 0.493,
+    "draw_rate": 0.007
+  },
+  "improvement_p0": {
+    "n": 1000,
+    "mean": 2.229,
+    "std": 21.06756752454828,
+    "ci95_low": 0.9232186365154298,
+    "ci95_high": 3.53478136348457,
+    "win_rate": 0.524,
+    "loss_rate": 0.379,
+    "draw_rate": 0.097
+  },
+  "improvement_p1": {
+    "n": 1000,
+    "mean": 3.283,
+    "std": 20.8396545605296,
+    "ci95_low": 1.9913448283771789,
+    "ci95_high": 4.574655171622821,
+    "win_rate": 0.571,
+    "loss_rate": 0.357,
+    "draw_rate": 0.072
+  },
+  "lower_bound": {
+    "lbr_nashconv_lower_bound": 5.5120000000000005,
+    "lbr_exploitability_lower_bound": 2.7560000000000002,
+    "bootstrap_samples": 3000,
+    "nashconv_ci95_low": 4.2779750000000005,
+    "nashconv_ci95_high": 6.679,
+    "exploitability_ci95_low": 2.1389875000000003,
+    "exploitability_ci95_high": 3.3395
+  },
+  "diagnostics_p0": {
+    "lbr_action_counts": [
+      309,
+      1850,
+      2130
+    ],
+    "opponent_action_counts": [
+      49,
+      2369,
+      2005
+    ],
+    "bayes_fallbacks": 0,
+    "bayes_updates": 4423,
+    "fallback_rate": 0.0,
+    "lbr_decisions": 4289
+  },
+  "diagnostics_p1": {
+    "lbr_action_counts": [
+      277,
+      1863,
+      2163
+    ],
+    "opponent_action_counts": [
+      43,
+      2405,
+      1953
+    ],
+    "bayes_fallbacks": 0,
+    "bayes_updates": 4401,
+    "fallback_rate": 0.0,
+    "lbr_decisions": 4303
+  }
+}

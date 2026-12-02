@@ -1,0 +1,17 @@
+{
+  "agent": "DeepCFR",
+  "hands_completed": 100,
+  "hands_target": 100,
+  "human_player": 0,
+  "human_cph": 2.5,
+  "ai_cph": -2.5,
+  "human_wins": 54,
+  "human_losses": 46,
+  "draws": 0,
+  "human_win_pct": 54.0,
+  "ai_win_pct": 46.0,
+  "human_avg_win_chips": 13.6667,
+  "human_avg_loss_chips": -10.6087,
+  "ai_avg_win_chips": 10.6087,
+  "ai_avg_loss_chips": -13.6667
+}

@@ -1,0 +1,23 @@
+
+{
+  "primary_opponents": [
+    "random",
+    "simple-rule",
+    "rock",
+    "tag",
+    "lag",
+    "calling-station",
+    "maniac"
+  ],
+  "blueprint_characterization": {
+    "runs": 5,
+    "paired_deals_per_run": 1000,
+    "seed": 20261217
+  },
+  "final_comparison": {
+    "runs": 5,
+    "paired_deals_per_run": 1000,
+    "seed": 20261217
+  },
+  "opponent_equity_samples": 4096
+}

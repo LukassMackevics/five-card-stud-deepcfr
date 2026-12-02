@@ -1,0 +1,90 @@
+{
+  "source": "results/blueprint_vs_hybrid_final/decisions.csv",
+  "candidate": "HybridDeepCFR",
+  "experiment_config": {
+    "evaluation_version": "3.0-clean",
+    "stage": "held_out_final_comparison",
+    "game": "five_card_stud(players=2,ante=1,first_bet=2,second_bet=4,starting_stack=100,max_raises=3)",
+    "candidates": [
+      "DeepCFR",
+      "HybridDeepCFR"
+    ],
+    "opponents": [
+      "random",
+      "simple-rule",
+      "rock",
+      "tag",
+      "lag",
+      "calling-station",
+      "maniac"
+    ],
+    "runs": 5,
+    "paired_deals_per_run": 1000,
+    "hands_per_candidate_opponent": 10000,
+    "seed": 20261217,
+    "model_sha256": "7fdbd0750d2db6d7331be49d85a365201086c209da4830b1771476b048953511",
+    "hybrid": {
+      "range_strength": 0.0,
+      "range_temperature": 0.75,
+      "action_floor": 0.02,
+      "online_temperature": 0.5,
+      "lambda3": 0.7,
+      "lambda4": 0.9,
+      "mc_budget": 2048,
+      "workers": 16
+    },
+    "opponent_equity_samples": 4096,
+    "paired_seat_swap": true,
+    "same_deal_for_both_candidates_and_all_opponents": true,
+    "common_action_uniforms_by_role": true,
+    "decision_log": true,
+    "tuning_prohibited_on_this_dataset": true
+  },
+  "csv_rows_scanned": 873821,
+  "candidate_decisions_analyzed": 209161,
+  "round_labeling": "1-4 in outputs (0-3 in source decisions.csv)",
+  "action_labeling": "Source action 0=Fold, 1=Check/Call, 2=Raise",
+  "metric_notes": {
+    "*_percent_all": "Chosen action / all candidate decisions in group * 100",
+    "*_percent_when_legal": "Chosen action / decisions where action was legal * 100",
+    "*_mean_policy_when_legal": "Average logged policy probability where action was legal"
+  },
+  "overall": {
+    "decisions": 209161,
+    "fold_n": 8426,
+    "fold_percent_all": 4.0285,
+    "fold_legal_n": 100914,
+    "fold_percent_when_legal": 8.3497,
+    "fold_mean_policy_when_legal": 0.08397,
+    "check_n": 47373,
+    "check_percent_all": 22.6491,
+    "check_legal_n": 108247,
+    "check_percent_when_legal": 43.7638,
+    "check_mean_policy_when_legal": 0.439252,
+    "call_n": 50907,
+    "call_percent_all": 24.3387,
+    "call_legal_n": 100914,
+    "call_percent_when_legal": 50.4459,
+    "call_mean_policy_when_legal": 0.499173,
+    "raise_n": 102455,
+    "raise_percent_all": 48.9838,
+    "raise_legal_n": 202276,
+    "raise_percent_when_legal": 50.6511,
+    "raise_mean_policy_when_legal": 0.508048
+  },
+  "equity_analysis_enabled": true,
+  "limitations": "Descriptive action rates are not action-value estimates, exploitability metrics or evidence of bluffs. Decisions from the same hand are not independent; no confidence intervals on decision rates.",
+  "equity": {
+    "sample_method": "all candidate decision rows",
+    "sample_size": 209161,
+    "sample_seed": null,
+    "monte_carlo_samples_early_rounds": 4096,
+    "last_round_method": "exact enumeration over possible opponent hidden cards",
+    "game": "five_card_stud(players=2,ante=1,first_bet=2,second_bet=4,starting_stack=100,max_raises=3)",
+    "workers": 16,
+    "chunk_size": 64,
+    "checkpointing": false,
+    "note": "Showdown equity ignores opponent-action-conditioned hidden-card ranges. These are descriptive decision statistics, not action value, bluff classification, best response or exploitability. Decisions from the same hand are correlated."
+  },
+  "plot_created": true
+}

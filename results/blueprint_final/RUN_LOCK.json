@@ -1,0 +1,33 @@
+{
+  "sha256": "477c5f71780a3f22e275f7c95345cd95f9bf0897459b68cc4dbd0164fadcafc8",
+  "spec": {
+    "evaluation_version": "3.0-clean",
+    "stage": "blueprint_characterization",
+    "game": "five_card_stud(players=2,ante=1,first_bet=2,second_bet=4,starting_stack=100,max_raises=3)",
+    "candidate": "DeepCFR",
+    "opponents": [
+      "random",
+      "simple-rule",
+      "rock",
+      "tag",
+      "lag",
+      "calling-station",
+      "maniac"
+    ],
+    "runs": 5,
+    "paired_deals_per_run": 1000,
+    "seed": 20261217,
+    "model_sha256": "7fdbd0750d2db6d7331be49d85a365201086c209da4830b1771476b048953511",
+    "device": "cpu",
+    "opponent_equity_samples": 4096,
+    "pair_workers": 16,
+    "decision_log": true,
+    "source_hashes": {
+      "agents/common.py": "c0b7d4d62d7cb986139a62824611c0a0a978784abb9542a51a7fd4a7a7c38e30",
+      "agents/deepcfr.py": "8bc0f64019d349933c0bd23983383b57444d1ec13ba371ee099daa837877dd0e",
+      "agents/opponents.py": "5d74c7e91ba4dbf38005b82ea741fef72367c89b65557a60c32011af6b9d8af1",
+      "evaluation/match_runner.py": "713cecd42d4ac17f60c92a885a3af4269e3851f234e70cfbb89a83f66f041526",
+      "evaluation/run_blueprint.py": "6c1a7fc2c4d04f8804ec19b0c944ef1d93da708820d328ce4e9ca6d879bd202a"
+    }
+  }
+}
